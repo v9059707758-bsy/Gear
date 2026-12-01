@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Снаряга — учёт снаряжения</title>
+<meta name="theme-color" content="#15181c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+:root{
+  --bg:#15181c; --bg2:#1d2127; --card:#21262e; --line:#2e343d;
+  --tx:#e9ecef; --tx2:#9aa4af; --acc:#f59e42; --acc2:#ffb86b;
+  --ok:#4ade80; --warn:#f87171; --r:14px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-bottom:90px}
+button{font:inherit;cursor:pointer;border:0;background:none;color:inherit}
+input,select,textarea{font:inherit;color:var(--tx);background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--acc)}
+textarea{resize:vertical;min-height:64px}
+header{position:sticky;top:0;z-index:20;background:rgba(21,24,28,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:12px 16px;display:flex;align-items:center;gap:10px}
+header h1{font-size:19px;font-weight:700;letter-spacing:.2px}
+header .spacer{flex:1}
+.iconbtn{width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:18px;background:var(--bg2);border:1px solid var(--line)}
+.iconbtn:active{transform:scale(.94)}
+main{max-width:640px;margin:0 auto;padding:14px}
+.banner{background:linear-gradient(135deg,#3a2c14,#241c10);border:1px solid #5a431f;border-radius:var(--r);padding:12px 14px;margin-bottom:12px;display:none}
+.banner.show{display:block}
+.banner h3{font-size:13px;color:var(--acc2);text-transform:uppercase;letter-spacing:.6px;margin-bottom:6px}
+.banner .bitem{display:flex;justify-content:space-between;gap:10px;padding:3px 0;font-size:14px}
+.banner .bitem .who{color:var(--tx2)}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:2px 0 10px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{white-space:nowrap;padding:7px 14px;border-radius:20px;background:var(--bg2);border:1px solid var(--line);font-size:13.5px;color:var(--tx2)}
+.chip.on{background:var(--acc);border-color:var(--acc);color:#1b1206;font-weight:600}
+.status{display:flex;gap:8px;margin-bottom:12px}
+.status .chip{flex:1;text-align:center}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;cursor:pointer;transition:transform .12s}
+.card:active{transform:scale(.97)}
+.card .ph{aspect-ratio:4/3;background:linear-gradient(135deg,#2a3038,#20252c);display:flex;align-items:center;justify-content:center;font-size:34px;color:#556;position:relative}
+.card .ph img{width:100%;height:100%;object-fit:cover}
+.card .ph .cnt{position:absolute;right:6px;bottom:6px;background:rgba(0,0,0,.55);border-radius:8px;font-size:11px;padding:2px 7px}
+.card .bd{padding:9px 11px 11px}
+.card .nm{font-weight:600;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .cat{font-size:12px;color:var(--tx2);margin-top:2px}
+.tag{display:inline-block;font-size:11px;padding:3px 8px;border-radius:8px;margin-top:7px;font-weight:600}
+.tag.home{background:#1d3324;color:var(--ok)}
+.tag.given{background:#3a2620;color:var(--warn)}
+.tag.overdue{background:#4a1518;color:#ffb4b4}
+.fab{position:fixed;right:18px;bottom:22px;width:58px;height:58px;border-radius:20px;background:var(--acc);color:#1b1206;font-size:30px;font-weight:600;box-shadow:0 6px 22px rgba(245,158,66,.35);z-index:15}
+.fab:active{transform:scale(.94)}
+.modal{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.6);display:none;align-items:flex-end;justify-content:center}
+.modal.show{display:flex}
+.sheet{background:var(--bg2);border-radius:20px 20px 0 0;width:100%;max-width:640px;max-height:92vh;overflow-y:auto;padding:18px 18px 30px}
+.grab{width:44px;height:4px;border-radius:2px;background:#3c434c;margin:0 auto 14px}
+label{display:block;font-size:12.5px;color:var(--tx2);margin:12px 0 5px;text-transform:uppercase;letter-spacing:.4px}
+.seg{display:flex;gap:8px}
+.seg button{flex:1;padding:11px;border-radius:10px;background:var(--bg);border:1px solid var(--line);color:var(--tx2);font-size:14px}
+.seg button.on{background:var(--acc);border-color:var(--acc);color:#1b1206;font-weight:600}
+.photos{display:flex;gap:8px;flex-wrap:wrap}
+.photos .pimg{width:76px;height:76px;border-radius:10px;object-fit:cover;border:1px solid var(--line)}
+.photos>div{position:relative}
+.pdel{position:absolute;top:-7px;right:-7px;width:24px;height:24px;border-radius:50%;background:#3d1a1e;color:#ffb4b4;font-size:15px;line-height:1;border:1px solid #5c2a30;z-index:2}
+.padd{width:76px;height:76px;border-radius:10px;border:1.5px dashed #4a5260;display:flex;align-items:center;justify-content:center;font-size:26px;color:#5a626d}
+.padd:active{background:var(--bg)}
+.row{display:flex;gap:10px}
+.row>*{flex:1}
+.btn{display:block;width:100%;padding:13px;border-radius:12px;background:var(--acc);color:#1b1206;font-weight:700;font-size:15.5px;margin-top:18px;text-align:center}
+.btn.ghost{background:var(--bg);border:1px solid var(--line);color:var(--tx2);font-weight:500}
+.btn.danger{background:#3d1a1e;color:var(--warn)}
+.view .bigph{border-radius:var(--r);overflow:hidden;aspect-ratio:4/3;background:#262b33;margin-bottom:12px;position:relative}
+.view .bigph img{width:100%;height:100%;object-fit:contain}
+.view .bigph .dots{position:absolute;bottom:8px;left:0;right:0;text-align:center}
+.view .bigph .dots i{display:inline-block;width:6px;height:6px;border-radius:3px;background:#0006;margin:0 3px}
+.view .bigph .dots i.on{background:var(--acc)}
+.view h2{font-size:20px;margin-bottom:2px}
+.view .cat{color:var(--tx2);font-size:13.5px;margin-bottom:10px}
+.vline{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line);font-size:14.5px}
+.vline .k{color:var(--tx2)}
+.vline .v{text-align:right}
+.empty{text-align:center;color:var(--tx2);padding:50px 20px;font-size:14.5px}
+.empty .big{font-size:44px;margin-bottom:10px}
+.toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:#2e343d;border:1px solid #414a55;color:var(--tx);padding:11px 18px;border-radius:12px;font-size:14px;z-index:60;opacity:0;transition:opacity .25s;pointer-events:none;max-width:90vw;text-align:center}
+.toast.show{opacity:1}
+.menul{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.menul button{display:block;width:100%;text-align:left;padding:14px 16px;font-size:15px;border-bottom:1px solid var(--line)}
+.menul button:last-child{border-bottom:0}
+.menul button:active{background:var(--bg2)}
+</style>
+</head>
+<body>
+<header>
+  <h1>⛺ Снаряга</h1>
+  <div class="spacer"></div>
+  <button class="iconbtn" id="btnSearch" title="Поиск">🔍</button>
+  <button class="iconbtn" id="btnMenu" title="Меню">☰</button>
+</header>
+<main>
+  <div class="banner" id="givenBanner">
+    <h3>На руках у других</h3>
+    <div id="givenList"></div>
+  </div>
+  <div class="status" id="statusFilter"></div>
+  <div class="chips" id="catChips"></div>
+  <input type="search" id="searchBox" placeholder="Поиск по названию, кому выдано, комментарию…" style="display:none;margin-bottom:12px">
+  <div class="grid" id="grid"></div>
+  <div class="empty" id="empty" style="display:none">
+    <div class="big">⛺</div>
+    Пока пусто. Нажмите «+», чтобы добавить первую единицу снаряжения.
+  </div>
+</main>
+<button class="fab" id="fab">+</button>
+
+<div class="modal" id="mEdit"><div class="sheet">
+  <div class="grab"></div>
+  <h2 id="editTitle" style="font-size:19px;margin-bottom:4px">Новое снаряжение</h2>
+  <label>Название</label>
+  <input id="fName" placeholder="Например: палатка Nova Tour 3">
+  <label>Категория</label>
+  <div class="row">
+    <select id="fCat"></select>
+    <button class="iconbtn" style="flex:0 0 46px;height:44px" id="btnNewCat" title="Новая категория">＋</button>
+  </div>
+  <label>Где сейчас</label>
+  <div class="seg" id="fStatus">
+    <button data-s="home" class="on">🏠 Дома</button>
+    <button data-s="given">🤝 На руках</button>
+  </div>
+  <div id="givenFields" style="display:none">
+    <label>У кого</label>
+    <input id="fHolder" placeholder="Имя или телефон">
+    <div class="row">
+      <div><label>Выдано</label><input type="date" id="fGivenDate"></div>
+      <div><label>Вернуть до (необяз.)</label><input type="date" id="fReturnDate"></div>
+    </div>
+  </div>
+  <label>Комментарий</label>
+  <textarea id="fNote" placeholder="Состояние, комплектация, куда занесли…"></textarea>
+  <label>Фото (до 4)</label>
+  <div class="photos" id="fPhotos"></div>
+  <input type="file" id="fileInput" accept="image/*" multiple style="display:none">
+  <button class="btn" id="btnSave">Сохранить</button>
+  <button class="btn ghost" id="btnCancelEdit">Отмена</button>
+</div></div>
+
+<div class="modal" id="mView"><div class="sheet">
+  <div class="grab"></div>
+  <div class="view" id="viewBody"></div>
+  <button class="btn" id="btnEditFromView">Редактировать</button>
+  <button class="btn ghost" id="btnToggleStatus">Сменить статус</button>
+  <button class="btn danger" id="btnDelete">Удалить</button>
+</div></div>
+
+<div class="modal" id="mMenu"><div class="sheet">
+  <div class="grab"></div>
+  <div class="menul">
+    <button id="miCats">📁 Категории</button>
+    <button id="miNotify">🔔 Напоминания о выданном</button>
+    <button id="miExport">⬇️ Экспорт (резервная копия)</button>
+    <button id="miImport">⬆️ Импорт из файла</button>
+  </div>
+  <button class="btn ghost" id="btnCloseMenu">Закрыть</button>
+</div></div>
+
+<div class="modal" id="mCats"><div class="sheet">
+  <div class="grab"></div>
+  <h2 style="font-size:19px;margin-bottom:10px">Категории</h2>
+  <div id="catList" class="menul" style="margin-bottom:12px"></div>
+  <div class="row">
+    <input id="newCatName" placeholder="Название категории">
+    <button class="iconbtn" style="flex:0 0 46px;height:46px" id="btnAddCat">＋</button>
+  </div>
+  <button class="btn ghost" id="btnCloseCats">Готово</button>
+</div></div>
+
+<div class="toast" id="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>

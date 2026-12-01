@@ -541,13 +541,10 @@ $('#sideList').addEventListener('click',async e=>{
   if(cat){
     const si=+cat.dataset.si,ci=+cat.dataset.ci;
     const c=tree[si].children[ci];
-    if(c.children&&c.children.length&&!openCats.has(ci)&&cur.ci!==ci){
-      openCats.add(ci);
+    if(c.children&&c.children.length){
+      if(openCats.has(ci))openCats.delete(ci);
+      else openCats.add(ci);
       cur={si:si,ci:ci,ui:null};
-      render();return;
-    }
-    if(cur.ci===ci&&cur.ui===null&&c.children&&c.children.length){
-      openCats.delete(ci);
       render();return;
     }
     cur={si:si,ci:ci,ui:null};
@@ -652,6 +649,11 @@ $('#viewBody').addEventListener('click',e=>{
   document.querySelectorAll('#viewBody .dots i').forEach((dd,n)=>dd.classList.toggle('on',n===vPhotoIx));
 });
 document.querySelectorAll('.modal').forEach(m=>m.addEventListener('click',e=>{if(e.target===m)closeModal(m.id)}));
+
+document.addEventListener('click',e=>{
+  const card=e.target.closest('.card');
+  if(card)openView(card.dataset.id);
+});
 
 /* ---------- Старт ---------- */
 if('serviceWorker' in navigator&&/^https?:/.test(location.protocol)){

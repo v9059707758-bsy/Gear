@@ -82,6 +82,8 @@ header h1{font-size:18px;font-weight:700;flex:1}
 .modal.show{display:flex}
 .sheet{background:var(--bg2);border-radius:20px 20px 0 0;width:100%;max-width:680px;max-height:92vh;overflow-y:auto;padding:14px 18px 30px}
 .shhead{position:sticky;top:0;background:var(--bg2);z-index:5;display:flex;justify-content:space-between;align-items:center;padding:2px 0 8px}
+.shhead .btn{flex:0 0 auto;white-space:nowrap}
+.sheet{overscroll-behavior:contain}
 .grab{width:44px;height:4px;border-radius:2px;background:#3c434c;margin:0 auto 6px}
 label{display:block;font-size:11.5px;color:var(--tx2);margin:12px 0 5px;letter-spacing:.4px}
 .photos{display:flex;gap:8px;flex-wrap:wrap}
@@ -191,10 +193,16 @@ label{display:block;font-size:11.5px;color:var(--tx2);margin:12px 0 5px;letter-s
   </main>
 </div>
 <div class="fabwrap">
-  <button class="fabkit" id="btnNewKit" title="Создать комплект">🧰 Комплект</button>
+  <button class="fabkit" id="btnNewKit" title="Собрать комплект">Собрать комплект</button>
   <button class="fabgive" id="btnGive" title="Выдать">Выдать ↗</button>
   <button class="fab" id="fab">+</button>
 </div>
+
+<div id="loading" style="position:fixed;inset:0;z-index:70;background:var(--bg);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;color:var(--tx2);font-size:14px">
+  <div style="width:34px;height:34px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--acc);animation:spin .9s linear infinite"></div>
+  Загрузка снаряжения…
+</div>
+<style>@keyframes spin{to{transform:rotate(360deg)}}</style>
 
 <div class="modal" id="mEdit"><div class="sheet">
   <div class="grab"></div>
@@ -269,17 +277,25 @@ label{display:block;font-size:11.5px;color:var(--tx2);margin:12px 0 5px;letter-s
       <span class="n" id="giveQty">1</span>
       <button id="givePlus" type="button">+</button>
     </div>
-    <label>Кому <span style="color:#ffb4b4">*</span></label>
-    <input id="giveWho" placeholder="Имя или телефон">
     <div class="row2">
       <div><label>Когда</label><input type="date" id="giveDate"></div>
       <div><label>Вернуть до</label><input type="date" id="giveReturn"></div>
     </div>
-    <label>Комментарий</label>
-    <input id="giveNote" placeholder="Например: на спелео-выходные">
+    <label>Комментарий <span style="color:#ffb4b4">*</span></label>
+    <input id="giveNote" placeholder="Например: Ане, на спелео-выходные">
   </div>
   <button class="btn" id="btnGiveDo">Выдать</button>
   <button class="btn ghost" id="btnGiveCancel">Отмена</button>
+</div></div>
+
+<div class="modal" id="mPlace"><div class="sheet">
+  <div class="grab"></div>
+  <h2 id="plTitle" style="font-size:17px;margin-bottom:8px">Выберите место</h2>
+  <select id="plSelect"></select>
+  <div class="row2" style="margin-top:10px">
+    <button class="btn" id="btnPlOk" style="margin-top:8px">Выбрать</button>
+    <button class="btn ghost" id="btnPlCancel" style="margin-top:8px">Отмена</button>
+  </div>
 </div></div>
 
 <div class="modal" id="mPickItem"><div class="sheet">
@@ -294,7 +310,7 @@ label{display:block;font-size:11.5px;color:var(--tx2);margin:12px 0 5px;letter-s
   <div class="grab"></div>
   <div class="shhead">
     <h2 style="font-size:18px">Настройки</h2>
-    <button class="btn ghost mini" id="btnFoldSettings">Свернуть списки</button>
+    <button class="btn ghost mini" id="btnFoldSettings">Свернуть</button>
     <button class="btn mini" id="btnCloseSettings" style="margin-left:8px">Готово</button>
   </div>
   <div class="sec2">МЕСТА ХРАНЕНИЯ</div>
@@ -304,7 +320,8 @@ label{display:block;font-size:11.5px;color:var(--tx2);margin:12px 0 5px;letter-s
   </div>
   <div class="sec2">КОМПЛЕКТЫ</div>
   <div class="setlist" id="kitList"></div>
-  <div class="sec2" id="catSec2">КАТЕГОРИИ <button id="btnFoldCats" class="mini" style="color:var(--acc);font-size:11px;margin-left:6px">свернуть</button></div>
+  <div class="sec2" id="catSec2">КАТЕГОРИИ</div>
+  <div style="text-align:right;margin:-4px 2px 6px"><button id="btnFoldCats" style="color:var(--acc);font-size:11.5px;font-weight:600">свернуть</button></div>
   <div class="setlist" id="catTree"></div>
   <div class="setlist" style="margin-top:8px">
     <button class="addline" id="btnAddCat" style="width:100%;text-align:left">+ Добавить категорию</button>

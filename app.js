@@ -1,7 +1,7 @@
 'use strict';
 const $=s=>document.querySelector(s);
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
-const APP_VER='v11';
+const APP_VER='v13';
 let db;
 function openDB(){
   return new Promise((res,rej)=>{
@@ -101,6 +101,7 @@ function repairTree(list){
   return changed;
 }
 async function load(){
+  let mig=false;
   const it=await dbGetAll('items');
   const meta=await dbGetAll('meta');
   const mk=k=>meta.find(m=>m.k===k);
@@ -123,9 +124,16 @@ async function load(){
     for(const s of mst.statuses)ensurePlace(s.name,statusToColor(s.name));
   }
   ensurePlace('Дома','green',false,'pl_home');
+  const homeP=places.find(p=>p.name.toLowerCase()==='дома');
+  if(homeP&&homeP.id!=='pl_home'){
+    const oldHomeId=homeP.id;
+    homeP.id='pl_home';
+    for(const i of it){if(i.placeId===oldHomeId){i.placeId='pl_home';mig=true}}
+    for(const k of kits){if(k.placeId===oldHomeId)k.placeId='pl_home'}
+    mig=true;
+  }
   ensurePlace('В Рапиде','orange',false,'pl_rapide');
   ensurePlace('Выдано','red',true,GIVEN_ID);
-  let mig=false;
   const lockedP=places.filter(p=>p.locked),freeP=places.filter(p=>!p.locked);
   const orderWas=places.map(p=>p.id).join('|');
   places=freeP.concat(lockedP);
@@ -136,8 +144,12 @@ async function load(){
     seen.add(p.color);
   }
   kits=(mkits&&Array.isArray(mkits.kits))?mkits.kits:[];
+  for(const k of kits){if(!k.placeId){k.placeId='pl_home';mig=true}}
+  const mg=mk('glog');
+  if(mg&&Array.isArray(mg.glog))glog=mg.glog;
   viewMode=(mv&&mv.view)||'grid';
   for(const i of it){
+    if(!i.placeId){i.placeId='pl_home';mig=true}
     if(!i.qty||i.qty<1){i.qty=1;mig=true}
     if(i.lends===undefined){i.lends=[];mig=true}
     if(i.history===undefined){i.history=[];mig=true}
@@ -192,7 +204,10 @@ function daysBetween(d){const diff=Math.floor((Date.now()-new Date(d).getTime())
 function placeById(id){return places.find(p=>p.id===id)||null}
 function placeName(id){const p=placeById(id);return p?p.name:''}
 function kitById(id){return kits.find(k=>k.id===id)||null}
-function addHist(x,txt){if(!x.history)x.history=[];x.history.unshift({ts:Date.now(),txt:txt})}
+function addHist(x,txt){if(!x.history)x.history=[];x.history.unshift({ts:Date.now(),txt:txt});glogPush(x.name||'',txt)}
+let glog=[];
+function saveGlog(){dbPut('meta',{k:'glog',glog:glog.slice(0,500)}).catch(()=>{})}
+function glogPush(name,txt){glog.unshift({ts:Date.now(),name:name||'',txt:txt});if(glog.length>500)glog.length=500;saveGlog()}
 function activeLends(x){return (x.lends||[]).filter(l=>!l.returnedAt)}
 function outCount(x){return activeLends(x).reduce((s,l)=>s+Math.max(1,+l.qty||1),0)}
 function overdue(x){return activeLends(x).some(l=>l.returnDate&&new Date(l.returnDate)<new Date(new Date().setHours(0,0,0,0)))}
@@ -212,7 +227,7 @@ function statusBadgeInfo(x){
   }
   const p=placeById(x.placeId);
   if(p){const c=PLACE_COLORS[p.color]||PLACE_COLORS.gray;return{bg:c.bg,fg:c.fg,txt:p.name,onHands:false}}
-  return{bg:PLACE_COLORS.gray.bg,fg:PLACE_COLORS.gray.fg,txt:'место не указано',onHands:false};
+  return{bg:PLACE_COLORS.gray.bg,fg:PLACE_COLORS.gray.fg,txt:'Дома',onHands:false};
 }
 
 function matchedItems(){
@@ -279,8 +294,8 @@ function cardHTML(i){
 function kitCardHTML(k){
   const oc=outCount(k);
   const n=(k.itemIds||[]).length;
-  const sub=oc>0?('Выдано: '+(activeLends(k).map(l=>l.note||'без комментария').join(', '))):(n?(placeName(k.placeId)||'место не указано'):'пусто');
-  return '<div class="card kitc" data-kit="'+k.id+'"><div class="ph"><span class="emoji">🧰</span>'+
+  const sub=oc>0?('Выдано: '+(activeLends(k).map(l=>l.note||'без комментария').join(', '))):(n?(placeName(k.placeId)||'Дома'):'пусто');
+  return '<div class="card kitc" data-kit="'+k.id+'"><div class="ph"><span class="emoji">🎒</span>'+
     (n?'<span class="cnt">'+n+' ед.</span>':'')+(oc>0?'<span class="kitbadge">🔗</span>':'')+'</div>'+
     '<div class="bd"><div class="nm">'+esc(k.name)+'</div><div class="subname">'+esc(sub)+'</div></div></div>';
 }
@@ -302,7 +317,7 @@ function renderContent(){
     $('#curCnt').textContent=kits.length?kits.length+' компл.':'';
     $('#grid').innerHTML=kits.map(kitCardHTML).join('');
     $('#empty').style.display=kits.length?'none':'block';
-    $('#empty').innerHTML='Комплектов пока нет.<br>Нажмите «🧰 Комплект» внизу, чтобы собрать первый.';
+    $('#empty').innerHTML='Комплектов пока нет.<br>Нажмите «Собрать комплект» внизу, чтобы собрать первый.';
   }else{
     $('#curCnt').textContent=list.length?list.length+' ед.':'';
     $('#grid').innerHTML=list.map(cardHTML).join('');
@@ -323,7 +338,7 @@ function goneRows(){
       for(const l of al)rows.push({name:i.name,qty:Math.max(1,+l.qty||1),place:'Выдано',note:l.note||'',days:l.date?daysBetween(l.date):null,id:i.id,kit:false});
     }else{
       const p=placeById(i.placeId);
-      if(p&&p.id!=='pl_home')rows.push({name:i.name,qty:i.qty||1,place:p.name,note:i.note||'',days:null,id:i.id,kit:false});
+      if(p&&p.name.toLowerCase()!=='дома')rows.push({name:i.name,qty:i.qty||1,place:p.name,note:i.note||'',days:null,id:i.id,kit:false});
     }
   }
   for(const k of kits){
@@ -364,12 +379,14 @@ function closeModal(id){
   if(!document.querySelector('.modal.show'))document.body.style.overflow='';
 }
 window.addEventListener('popstate',()=>{
-  while(modalStack.length){
-    const id=modalStack.pop();
-    const m=document.getElementById(id);
-    if(m)m.classList.remove('show');
-  }
+  const top=modalStack.filter(id=>{const m=document.getElementById(id);return m&&m.classList.contains('show')}).pop();
+  if(top){closeModal(top);return}
+  modalStack=[];
   document.body.style.overflow='';
+  if(search||cur.ci!==null||cur.ui!==null){
+    search='';cur={si:0,ci:null,ui:null};
+    render();
+  }
 });
 
 let modalStack=[];
@@ -389,7 +406,7 @@ function fillSubSelect(){
   const v=$('#fCat').value.split('|').map(Number);
   const cat=tree[v[0]]&&tree[v[0]].children[v[1]];
   const subs=(cat&&cat.children)||[];
-  $('#fSub').innerHTML='<option value="">— без подкатегории —</option>'+
+  $('#fSub').innerHTML=(!subs.length?'<option value="">нет подкатегорий</option>':'<option value="">— без подкатегории —</option>')+
     subs.map((u,ui)=>'<option value="'+ui+'">'+esc(u.name)+'</option>').join('');
 }
 function fillPlaceSelect(curId){
@@ -397,7 +414,7 @@ function fillPlaceSelect(curId){
   const cur=placeById(curId);
   let opts=places.filter(p=>!p.locked);
   if(cur&&cur.locked&&!opts.some(p=>p.id===cur.id))opts=opts.concat([cur]);
-  sel.innerHTML='<option value="">— не указано —</option>'+
+  sel.innerHTML='<option value="pl_home">Дома</option>'+
     opts.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+(p.locked?' (служебное)':'')+'</option>').join('');
   if(curId&&opts.some(p=>p.id===curId))sel.value=curId;
 }
@@ -546,13 +563,13 @@ function setupPhotoView(){
   pc.width=cw;pc.height=ch;
   pc.getContext('2d').drawImage(vc,0,0);
   const m=Math.max(10,Math.round(Math.min(cw,ch)*0.08));
-  pCrop={x:m,y:m,w:cw-2*m,h:ch-2*m};
+  pCrop={x:0,y:0,w:cw,h:ch};
   drawCrop();
 }
 function drawCrop(){
-  const cb=$('#cropbox');
-  cb.style.left=pCrop.x+'px';
-  cb.style.top=pCrop.y+'px';
+  const cv=$('#pcanvas'),cb=$('#cropbox');
+  cb.style.left=(cv.offsetLeft+pCrop.x)+'px';
+  cb.style.top=(cv.offsetTop+pCrop.y)+'px';
   cb.style.width=pCrop.w+'px';
   cb.style.height=pCrop.h+'px';
 }
@@ -668,19 +685,25 @@ function renderView(id){
       '<button class="retbtn" data-lend="'+l.id+'">Вернуть</button></span></div>';
   });
   if(i.note)h+='<div class="vline"><span class="k">Комментарий</span><span class="v">'+esc(i.note)+'</span></div>';
-  if(i.history&&i.history.length){
-    h+='<div class="sec2">ИСТОРИЯ</div><div class="hist">';
-    i.history.slice(0,20).forEach(e=>{
-      h+='<div class="hline"><span class="ts">'+fmtShort(e.ts)+'</span><span>'+esc(e.txt)+'</span></div>';
-    });
-    h+='</div>';
-  }
+  if(i.history&&i.history.length)h+=histBlock(i,'item');
   $('#viewBody').innerHTML=h;
   $('#viewBtns').innerHTML='<button class="btn" id="btnMoveFromView">Переместить</button>'+
     '<button class="btn" id="btnEditFromView">Редактировать</button>'+
     '<button class="btn danger" id="btnDelete">Удалить</button>';
 }
-function openView(id){vPhotoIx=0;renderView(id);openModal('mView')}
+let viewHistOpen=false,viewKitHistOpen=false;
+function histBlock(x,ctx){
+  const hs=(x.history||[]);
+  if(!hs.length)return '';
+  const open=(ctx==='kit')?viewKitHistOpen:viewHistOpen;
+  const rows=open?hs.slice(0,50):hs.slice(0,2);
+  let h='<div class="sec2">ИСТОРИЯ ('+hs.length+')</div><div class="hist">';
+  rows.forEach(e=>{h+='<div class="hline"><span class="ts">'+fmtShort(e.ts)+'</span><span>'+esc(e.txt)+'</span></div>'});
+  h+='</div>';
+  h+='<button class="linkbtn" data-hist="'+ctx+'">'+(open?'Свернуть историю':'Показать всю историю ('+hs.length+')')+'</button>';
+  return h;
+}
+function openView(id){vPhotoIx=0;viewHistOpen=false;renderView(id);openModal('mView')}
 async function changePlaceTo(){
   const i=items.find(x=>x.id===viewId);
   if(!i)return;
@@ -776,7 +799,10 @@ async function returnLend(itemId,lendId){
 async function delItem(){
   const i=items.find(x=>x.id===viewId);
   if(!i)return;
-  if(!confirm('Удалить «'+i.name+'»?'))return;
+  const raw=prompt('Удалить «'+i.name+'»? Куда делось (кому подарено, потеряно и т.п.):','');
+  if(raw===null)return;
+  const note=(raw||'').trim();
+  glogPush(i.name,'Удалено'+(note?' — '+note:''));
   await dbDel('items',i.id);
   kits.forEach(k=>{k.itemIds=(k.itemIds||[]).filter(x=>x!==i.id)});
   await saveKits();
@@ -824,7 +850,7 @@ function renderGiveList(){
     h+='<div style="padding:6px 12px;font-size:11px;color:var(--tx2);letter-spacing:.5px">КОМПЛЕКТЫ</div>';
     cands.kits.forEach(k=>{
       const av=outCount(k)>0?0:1;
-      h+='<div class="ddi" data-kit="'+k.id+'"><span>🧰 '+esc(k.name)+'</span><span class="sub2">'+(av?'комплект целиком':'на руках')+'</span></div>';
+      h+='<div class="ddi" data-kit="'+k.id+'"><span>🎒 '+esc(k.name)+'</span><span class="sub2">'+(av?'комплект целиком':'на руках')+'</span></div>';
     });
   }
   $('#gList').innerHTML=h||'<div style="padding:10px 12px;color:var(--tx2);font-size:12.5px">Ничего не найдено в этой категории</div>';
@@ -843,7 +869,7 @@ function selectGiveTarget(id,isKit){
       if(ci>=0){
         $('#gCat').value=si+'|'+ci;
         const subs=tree[si].children[ci].children||[];
-        $('#gSub').innerHTML='<option value="">— все —</option>'+subs.map((u,ui)=>'<option value="'+ui+'">'+esc(u.name)+'</option>').join('');
+        $('#gSub').innerHTML=(subs.length?'<option value="">— все —</option>':'<option value="">нет подкатегорий</option>')+subs.map((u,ui)=>'<option value="'+ui+'">'+esc(u.name)+'</option>').join('');
         const ui=subs.findIndex(u=>u.name===it.sub);
         $('#gSub').value=(it.sub&&ui>=0)?String(ui):'';
         renderGiveList();
@@ -884,7 +910,7 @@ function renderKitView(){
     '<div style="height:6px"></div>'+
     '<button class="addline" id="btnKitAddItem2" style="width:100%;text-align:left;border:1px dashed var(--kitc);border-radius:10px">＋ Добавить единицу</button>'+
     '<div class="vline" style="margin-top:8px"><span class="k">Место хранения</span>'+
-      '<span class="lendside"><span class="v">'+esc(placeName(k.placeId)||'— не указано —')+'</span><button class="retbtn" id="btnKitMove">Переместить</button></span></div>';
+      '<span class="lendside"><span class="v">'+esc(placeName(k.placeId)||'Дома')+'</span><button class="retbtn" id="btnKitMove">Переместить</button></span></div>';
   const ids=(k.itemIds||[]);
   if(ids.length){
     h+='<div class="sec2">СОСТАВ ('+ids.length+')</div><div class="kittiles">';
@@ -901,11 +927,7 @@ function renderKitView(){
       '<span class="lendside"><span class="v">'+(l.date?fmtDate(l.date):'')+(l.note?' · '+esc(l.note):'')+'</span>'+
       '<button class="retbtn" data-kitlend="'+l.id+'">Вернуть</button></span></div>';
   });
-  if(k.history&&k.history.length){
-    h+='<div class="sec2">ИСТОРИЯ</div><div class="hist">';
-    k.history.slice(0,20).forEach(e=>{h+='<div class="hline"><span class="ts">'+fmtShort(e.ts)+'</span><span>'+esc(e.txt)+'</span></div>'});
-    h+='</div>';
-  }
+  if(k.history&&k.history.length)h+=histBlock(k,'kit');
   $('#viewBody').innerHTML=h;
   $('#viewBtns').innerHTML='<button class="btn" id="btnKitGive">Переместить</button>'+
     '<button class="btn danger" id="btnKitDelete">Удалить комплект</button>';
@@ -974,7 +996,8 @@ async function pickAdd(k,id){
   addHist(k,'Добавлено: '+i.name);
   await dbPut('items',i);
   await saveKits();
-  renderPickList(k,$('#pickSearch').value.trim().toLowerCase());
+  $('#pickSearch').value='';
+  renderPickList(k,'');
   await load();
   if($('#mView').classList.contains('show')&&viewKitId)renderKitView();
   toast('Добавлено в комплект');
@@ -982,7 +1005,7 @@ async function pickAdd(k,id){
 async function saveKitNew(){
   const n=(prompt('Название комплекта:')||'').trim();
   if(!n)return;
-  const k={id:uid(),name:n,placeId:null,itemIds:[],lends:[],history:[{ts:Date.now(),txt:'Создано'}]};
+  const k={id:uid(),name:n,placeId:'pl_home',itemIds:[],lends:[],history:[{ts:Date.now(),txt:'Создано'}]};
   kits.push(k);
   await saveKits();
   await load();
@@ -993,6 +1016,13 @@ async function saveKitNew(){
 /* ---------- Настройки ---------- */
 function openSettings(){renderSettings();openModal('mSettings')}
 function renderSettings(){renderPlaceList();renderKitList();renderCatTree()}
+function openGLog(){
+  $('#glogList').innerHTML=glog.slice(0,200).map(e=>{
+    const it=e.name?items.find(x=>(x.name||'')===e.name):null;
+    return '<div class="ddi"'+(it?' data-gi="'+it.id+'"':'')+'><span class="ts" style="white-space:nowrap">'+fmtShort(e.ts)+'</span><span>'+esc(e.name?e.name+' — ':'')+esc(e.txt)+'</span></div>';
+  }).join('')||'<div style="padding:10px;color:var(--tx2)">Пока пусто</div>';
+  openModal('mGLog');
+}
 function renderPlaceList(){
   $('#placeList').innerHTML=sortedPlaces().map(p=>{
     const c=PLACE_COLORS[p.color]||PLACE_COLORS.green;
@@ -1250,11 +1280,12 @@ async function importData(file){
     for(const k of kits){
       if(!k.lends)k.lends=[];
       if(!k.history)k.history=[];
-      if(k.placeId===undefined)k.placeId=null;
+      if(!k.placeId)k.placeId='pl_home';
     }
     await saveTree();await savePlaces();await saveKits();
     await Promise.all(items.map(i=>dbPut('items',i)));
     await load();
+    glogPush('','Импортирован бэкап: '+data.items.length+' вещей');
     toast('Импортировано: '+data.items.length);
   }catch(e){toast('Не удалось прочитать файл')}
 }
@@ -1267,6 +1298,7 @@ $('#sideList').addEventListener('click',e=>{
     cur={si:cur.si,ci:+sub.dataset.ci,ui:+sub.dataset.ui};
     search='';$('#searchBox').value='';
     closeSide();
+    try{history.pushState({gcat:1},'')}catch(err){}
     render();return;
   }
   const cat=e.target.closest('.cat');
@@ -1282,6 +1314,7 @@ $('#sideList').addEventListener('click',e=>{
       cur={si:cur.si,ci:ci,ui:null};
       search='';$('#searchBox').value='';
       closeSide();
+      try{history.pushState({gcat:1},'')}catch(err){}
       render();
     }
   }
@@ -1388,7 +1421,7 @@ function openGive(presetId,presetKit){
 }
 $('#giveSearch').addEventListener('input',()=>{
   const q=$('#giveSearch').value.trim().toLowerCase();
-  if(!q){$('#giveDD').style.display='none';return}
+  if(!q){$('#giveDD').style.display='none';renderGiveList();return}
   const res=items.filter(i=>(i.name||'').toLowerCase().includes(q)).slice(0,8);
   const resK=kits.filter(k=>(k.name||'').toLowerCase().includes(q)).slice(0,4);
   let h='';
@@ -1413,11 +1446,17 @@ $('#gCat').addEventListener('change',()=>{
   const v=$('#gCat').value.split('|').map(Number);
   const cat=tree[v[0]]&&tree[v[0]].children[v[1]];
   const subs=(cat&&cat.children)||[];
-  $('#gSub').innerHTML='<option value="">— все —</option>'+
+  $('#gSub').innerHTML=(subs.length?'<option value="">— все —</option>':'<option value="">нет подкатегорий</option>')+
     subs.map((u,ui)=>'<option value="'+ui+'">'+esc(u.name)+'</option>').join('');
+  $('#giveSearch').value='';giveTarget=null;giveQtyN=1;
+  renderGivePanel();
   renderGiveList();
 });
-$('#gSub').addEventListener('change',renderGiveList);
+$('#gSub').addEventListener('change',()=>{
+  giveTarget=null;giveQtyN=1;
+  renderGivePanel();
+  renderGiveList();
+});
 $('#gList').addEventListener('click',e=>{
   const d=e.target.closest('.ddi');
   if(!d)return;
@@ -1438,6 +1477,12 @@ $('#btnGiveCancel').onclick=()=>closeModal('mGive');
 
 /* ---------- Просмотр: кнопки и строки ---------- */
 $('#viewBody').addEventListener('click',e=>{
+  const hb=e.target.closest('[data-hist]');
+  if(hb){
+    if(hb.dataset.hist==='kit')viewKitHistOpen=!viewKitHistOpen;else viewHistOpen=!viewHistOpen;
+    if(viewKitId)renderKitView();else if(viewId)renderView(viewId);
+    return;
+  }
   const th=e.target.closest('.thumb');
   if(th){
     const i=items.find(x=>x.id===viewId);
@@ -1503,7 +1548,17 @@ $('#viewBtns').addEventListener('click',e=>{
   else if(id==='btnKitGive')kitGiveFromView();
   else if(id==='btnKitDelete')kitDelete();
 });
+$('#btnPickSave').onclick=()=>closeModal('mPickItem');
 $('#btnPickClose').onclick=()=>closeModal('mPickItem');
+$('#btnGlog').onclick=openGLog;
+$('#btnGlogClose').onclick=()=>closeModal('mGLog');
+$('#glogList').addEventListener('click',e=>{
+  const d=e.target.closest('.ddi');
+  if(!d||!d.dataset.gi)return;
+  closeModal('mGLog');
+  const it=items.find(x=>x.id===d.dataset.gi);
+  if(it)openView(it.id);
+});
 $('#pickSearch').addEventListener('input',()=>{
   const k=kitById(viewKitId);
   if(k)renderPickList(k,$('#pickSearch').value.trim().toLowerCase());

@@ -114,6 +114,7 @@ label{display:block;font-size:11.5px;color:var(--tx2);margin:12px 0 5px;letter-s
 .retbtn{padding:6px 12px;border-radius:8px;background:var(--sel);color:var(--acc);font-size:12px;font-weight:600;border:1px solid #5a431f}
 .hist .hline{display:flex;gap:8px;font-size:12px;color:var(--tx2);padding:5px 0;border-bottom:1px dashed var(--line)}
 .hline .ts{flex:0 0 auto;white-space:nowrap}
+.linkbtn{background:none;border:none;color:var(--acc);font:inherit;font-size:12.5px;padding:5px 0;cursor:pointer;text-align:left}
 .setlist{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .setlist .rowi{display:flex;align-items:center;gap:9px;padding:11px 13px;border-bottom:1px solid var(--line);font-size:13.5px;min-height:44px}
 .rowi .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -141,8 +142,8 @@ label{display:block;font-size:11.5px;color:var(--tx2);margin:12px 0 5px;letter-s
 .cntctl{display:flex;align-items:center;gap:12px}
 .cntctl button{width:46px;height:46px;border-radius:12px;background:var(--bg2);border:1px solid var(--line);font-size:22px;color:var(--tx)}
 .cntctl .n{font-size:19px;font-weight:700;min-width:40px;text-align:center}
-.cropwrap{position:relative;background:#000;border-radius:10px;overflow:hidden;margin-top:8px}
-.cropwrap canvas{width:100%;display:block;max-height:52vh}
+.cropwrap{position:relative;background:#000;border-radius:10px;overflow:hidden;margin-top:8px;display:flex;justify-content:center;align-items:center}
+.cropwrap canvas{display:block;max-width:100%;max-height:52vh}
 .cropbox{position:absolute;border:2px solid var(--acc);box-shadow:0 0 0 9999px rgba(0,0,0,.45);cursor:move}
 .cropbox .h{position:absolute;right:-8px;bottom:-8px;width:24px;height:24px;border-radius:50%;background:var(--acc);border:2px solid #fff;cursor:nwse-resize;z-index:2}
 .cropwrap.hint::after{content:"Потяните за оранжевую ручку ↘ или за рамку";position:absolute;left:50%;bottom:10px;transform:translateX(-50%);background:rgba(0,0,0,.65);color:#fff;font-size:11px;padding:4px 10px;border-radius:8px;pointer-events:none;white-space:nowrap}
@@ -320,7 +321,15 @@ label{display:block;font-size:11.5px;color:var(--tx2);margin:12px 0 5px;letter-s
   <h2 style="font-size:17px;margin-bottom:4px">Добавить единицу в комплект</h2>
   <input id="pickSearch" placeholder="Поиск…" autocomplete="off" style="margin-top:10px">
   <div class="dd kitpick" id="pickList"></div>
-  <button class="btn ghost" id="btnPickClose">Готово</button>
+  <button class="btn" id="btnPickSave">✓ Сохранить</button>
+  <button class="btn ghost" id="btnPickClose">Отмена</button>
+</div></div>
+
+<div class="modal full" id="mGLog"><div class="sheet">
+  <div class="grab"></div>
+  <h2 style="font-size:18px;margin-bottom:6px">Общая история</h2>
+  <div class="dd" id="glogList" style="max-height:none"></div>
+  <button class="btn ghost" id="btnGlogClose">Закрыть</button>
 </div></div>
 
 <div class="modal" id="mSettings"><div class="sheet">
@@ -330,6 +339,7 @@ label{display:block;font-size:11.5px;color:var(--tx2);margin:12px 0 5px;letter-s
     <button class="btn ghost mini" id="btnFoldSettings">Свернуть</button>
     <button class="btn mini" id="btnCloseSettings" style="margin-left:8px">Готово</button>
   </div>
+  <div class="setlist" style="margin-top:2px"><button class="btn ghost" id="btnGlog" style="width:100%;text-align:left">🕘 Общая история</button></div>
   <div class="sec2">МЕСТА ХРАНЕНИЯ</div>
   <div class="setlist" id="placeList"></div>
   <div class="setlist" style="margin-top:8px">

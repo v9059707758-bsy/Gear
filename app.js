@@ -1,7 +1,7 @@
 'use strict';
 const $=s=>document.querySelector(s);
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
-const APP_VER='v13';
+const APP_VER='v15';
 let db;
 function openDB(){
   return new Promise((res,rej)=>{
@@ -319,7 +319,8 @@ function renderContent(){
     $('#empty').style.display=kits.length?'none':'block';
     $('#empty').innerHTML='Комплектов пока нет.<br>Нажмите «Собрать комплект» внизу, чтобы собрать первый.';
   }else{
-    $('#curCnt').textContent=list.length?list.length+' ед.':'';
+    const units=list.reduce((s,i)=>s+(+i.qty||1),0);
+    $('#curCnt').textContent=list.length?(units+' ед. · '+list.length+' карт.'):'';
     $('#grid').innerHTML=list.map(cardHTML).join('');
     $('#empty').style.display=list.length?'none':'block';
     $('#empty').innerHTML='Здесь пока пусто.<br>Нажмите «+», чтобы добавить первую единицу снаряжения.';
@@ -960,8 +961,9 @@ async function kitRemoveItem(id){
   const k=kitById(viewKitId);
   const i=items.find(x=>x.id===id);
   if(!k||!i)return;
-  k.itemIds=k.itemIds.filter(x=>x!==id);
-  i.kitId=null;
+  const ix=k.itemIds.indexOf(id);
+  if(ix>=0)k.itemIds.splice(ix,1);
+  if(!countInKit(k,id))i.kitId=null;
   addHist(i,'Убрано из комплекта «'+k.name+'»');
   addHist(k,'Убрано: '+i.name);
   await dbPut('items',i);
@@ -980,28 +982,52 @@ function openPickItem(){
   renderPickList(k,'');
   openModal('mPickItem');
 }
+function countInKit(k,id){return (k.itemIds||[]).filter(x=>x===id).length}
 function renderPickList(k,q){
-  const free=items.filter(i=>i.kitId!==k.id&&(!q||(i.name||'').toLowerCase().includes(q)));
-  $('#pickList').innerHTML=free.slice(0,30).map(i=>
-    '<div class="ddi" data-pick="'+i.id+'"><span>'+esc(i.name)+'</span><span class="sub2">'+esc(i.cat)+(i.sub?' · '+esc(i.sub):'')+'</span></div>'
-  ).join('')||'<div style="padding:10px 12px;color:var(--tx2);font-size:12.5px">Нет подходящих единиц</div>';
+  const free=items.filter(i=>{
+    if(i.kitId&&i.kitId!==k.id)return false;
+    const av=(i.qty||1)-outCount(i)-countInKit(k,i.id);
+    return av>0&&(!q||(i.name||'').toLowerCase().includes(q));
+  });
+  $('#pickList').innerHTML=free.slice(0,30).map(i=>{
+    const av=(i.qty||1)-outCount(i)-countInKit(k,i.id);
+    return '<div class="ddi" data-pick="'+i.id+'"><span>'+esc(i.name)+'</span><span class="sub2">'+esc(i.cat)+(i.sub?' · '+esc(i.sub):'')+' · доступно '+av+'/'+(i.qty||1)+'</span></div>';
+  }).join('')||'<div style="padding:10px 12px;color:var(--tx2);font-size:12.5px">Нет подходящих единиц</div>';
 }
-async function pickAdd(k,id){
+let pickQtyCtx=null,pqN=1;
+function openPickQty(k,id){
   const i=items.find(x=>x.id===id);
   if(!i)return;
-  k.itemIds.push(id);
+  const max=(i.qty||1)-outCount(i)-countInKit(k,id);
+  if(max<1)return;
+  pickQtyCtx={k:k,id:id,max:max};
+  pqN=1;
+  $('#pqName').textContent=i.name;
+  $('#pqN').textContent='1';
+  $('#pqAvail').textContent='Доступно: '+max+' из '+(i.qty||1);
+  openModal('mPickQty');
+}
+async function pickAddN(k,id,n){
+  const i=items.find(x=>x.id===id);
+  if(!i)return;
+  n=Math.max(1,n|0);
+  const max=(i.qty||1)-outCount(i)-countInKit(k,id);
+  n=Math.min(n,max);
+  if(n<1)return;
+  for(let j=0;j<n;j++)k.itemIds.push(id);
   i.kitId=k.id;
   if(k.placeId){i.placeId=k.placeId;addHist(i,'Место: '+(placeName(k.placeId)||'')+' (с комплектом)')}
-  addHist(i,'В комплекте «'+k.name+'»');
-  addHist(k,'Добавлено: '+i.name);
+  addHist(i,'В комплекте «'+k.name+'»'+(n>1?' ×'+n:''));
+  addHist(k,'Добавлено: '+i.name+(n>1?' ×'+n:''));
   await dbPut('items',i);
   await saveKits();
   $('#pickSearch').value='';
   renderPickList(k,'');
   await load();
   if($('#mView').classList.contains('show')&&viewKitId)renderKitView();
-  toast('Добавлено в комплект');
+  toast(n>1?('Добавлено: '+n+' шт.'):'Добавлено в комплект');
 }
+function pickAdd(k,id){return pickAddN(k,id,1)}
 async function saveKitNew(){
   const n=(prompt('Название комплекта:')||'').trim();
   if(!n)return;
@@ -1566,8 +1592,17 @@ $('#pickSearch').addEventListener('input',()=>{
 $('#pickList').addEventListener('click',e=>{
   const d=e.target.closest('.ddi');
   if(!d||!d.dataset.pick)return;
-  pickAdd(kitById(viewKitId),d.dataset.pick);
+  const k=kitById(viewKitId);
+  const i=items.find(x=>x.id===d.dataset.pick);
+  if(!k||!i)return;
+  const max=(i.qty||1)-outCount(i)-countInKit(k,i.id);
+  if(max>1)openPickQty(k,i.id);
+  else pickAddN(k,i.id,1);
 });
+$('#pqMinus').onclick=()=>{pqN=Math.max(1,pqN-1);$('#pqN').textContent=pqN};
+$('#pqPlus').onclick=()=>{if(!pickQtyCtx)return;pqN=Math.min(pickQtyCtx.max,pqN+1);$('#pqN').textContent=pqN};
+$('#pqAdd').onclick=()=>{const c=pickQtyCtx;if(!c)return;const n=pqN;pickQtyCtx=null;closeModal('mPickQty');pickAddN(c.k,c.id,n)};
+$('#pqCancel').onclick=()=>{pickQtyCtx=null;closeModal('mPickQty')};
 document.querySelectorAll('.modal').forEach(m=>m.addEventListener('click',e=>{if(e.target===m)closeModal(m.id)}));
 document.addEventListener('click',e=>{
   const card=e.target.closest('.card');

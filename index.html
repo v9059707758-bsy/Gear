@@ -30,7 +30,7 @@ header h1{font-size:18px;font-weight:700;flex:1}
 .cat{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:8px 9px;border-radius:8px;font-size:13px;cursor:pointer}
 .cat:active{background:var(--bg)}
 .cat.on{background:var(--sel);color:var(--acc);font-weight:600}
-.cat.kit{color:var(--kitc)}
+.cat.kit{color:var(--kitc);padding-left:26px}
 .cat.kit.on{background:var(--kitbg);color:var(--kitc);font-weight:600}
 .cat .arr{color:var(--tx2);font-size:11px;transition:transform .15s;flex:0 0 auto}
 .cat.open .arr{transform:rotate(90deg)}
@@ -82,7 +82,7 @@ header h1{font-size:18px;font-weight:700;flex:1}
 .modal.show{display:flex}
 .sheet{background:var(--bg2);border-radius:20px 20px 0 0;width:100%;max-width:680px;max-height:92vh;overflow-y:auto;padding:14px 18px 30px}
 .shhead{position:sticky;top:0;background:var(--bg2);z-index:5;display:flex;justify-content:space-between;align-items:center;padding:2px 0 8px}
-.shhead .btn{flex:0 0 auto;white-space:nowrap}
+.shhead .btn{flex:0 0 auto;white-space:nowrap;display:flex;align-items:center;justify-content:center}
 .sheet{overscroll-behavior:contain}
 .grab{width:44px;height:4px;border-radius:2px;background:#3c434c;margin:0 auto 6px}
 label{display:block;font-size:11.5px;color:var(--tx2);margin:12px 0 5px;letter-spacing:.4px}
@@ -129,7 +129,7 @@ label{display:block;font-size:11.5px;color:var(--tx2);margin:12px 0 5px;letter-s
 .toast.show{opacity:1}
 #overlay{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:24;display:none}
 .banner{background:linear-gradient(135deg,#3a2c14,#241c10);border:1px solid #5a431f;border-radius:var(--r);padding:11px 13px;margin-bottom:12px;display:none}
-.banner.show{display:block}
+.banner.show{display:block;cursor:pointer}
 .banner h3{font-size:11px;color:#ffb86b;letter-spacing:.5px;margin-bottom:5px}
 .banner .bitem{display:flex;justify-content:space-between;gap:10px;padding:2px 0;font-size:13px}
 .banner .who{color:var(--tx2)}
@@ -144,9 +144,21 @@ label{display:block;font-size:11.5px;color:var(--tx2);margin:12px 0 5px;letter-s
 .cropwrap{position:relative;background:#000;border-radius:10px;overflow:hidden;margin-top:8px}
 .cropwrap canvas{width:100%;display:block;max-height:52vh}
 .cropbox{position:absolute;border:2px solid var(--acc);box-shadow:0 0 0 9999px rgba(0,0,0,.45);cursor:move}
-.cropbox .h{position:absolute;right:-13px;bottom:-13px;width:28px;height:28px;border-radius:50%;background:var(--acc);border:2px solid #fff;cursor:nwse-resize}
+.cropbox .h{position:absolute;right:-8px;bottom:-8px;width:24px;height:24px;border-radius:50%;background:var(--acc);border:2px solid #fff;cursor:nwse-resize;z-index:2}
 .cropwrap.hint::after{content:"Потяните за оранжевую ручку ↘ или за рамку";position:absolute;left:50%;bottom:10px;transform:translateX(-50%);background:rgba(0,0,0,.65);color:#fff;font-size:11px;padding:4px 10px;border-radius:8px;pointer-events:none;white-space:nowrap}
-.kitpick{max-height:200px;overflow-y:auto}
+.kitpick{flex:1;max-height:none;overflow-y:auto}
+.modal.full{align-items:stretch}
+.modal.full .sheet{max-height:100vh;height:100vh;border-radius:0;display:flex;flex-direction:column;padding-bottom:16px}
+.thumstrip{display:flex;gap:8px;overflow-x:auto;margin:-2px 0 10px;padding-bottom:4px}
+.thumstrip .thumb{flex:0 0 54px;width:54px;height:54px;border-radius:9px;overflow:hidden;border:2px solid transparent;opacity:.7;background:#262b33}
+.thumstrip .thumb.on{border-color:var(--acc);opacity:1}
+.thumstrip .thumb img{width:100%;height:100%;object-fit:cover}
+.kittiles{display:flex;flex-wrap:wrap;gap:8px}
+.kittile{width:78px;border-radius:10px;border:1px solid var(--line);overflow:hidden;position:relative;background:var(--card)}
+.kittile .ktimg{display:block;width:78px;height:56px;background:#262b33;display:flex;align-items:center;justify-content:center;font-size:22px;overflow:hidden}
+.kittile .ktimg img{width:100%;height:100%;object-fit:cover}
+.kittile .ktnm{display:block;font-size:10px;padding:4px 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--tx2)}
+.kittile .ktunlink{position:absolute;top:2px;right:2px;width:20px;height:20px;font-size:11px;padding:0}
 #fileCam,#fileGal{display:none}
 @media(max-width:560px){
  #btnMenu{display:flex}
@@ -175,8 +187,8 @@ label{display:block;font-size:11.5px;color:var(--tx2);margin:12px 0 5px;letter-s
   </nav>
   <main id="content">
     <div class="banner" id="givenBanner">
-      <h3>НА РУКАХ У ДРУГИХ</h3>
-      <div id="givenList"></div>
+      <h3>НАХОДЯТСЯ НЕ ДОМА — <span id="goneCnt">0</span> ЕД.</h3>
+      <div style="font-size:11.5px;color:var(--tx2)">Нажмите, чтобы посмотреть, что и где</div>
     </div>
     <div class="titlerow">
       <h2 id="curTitle">Снаряжение</h2>
@@ -194,7 +206,7 @@ label{display:block;font-size:11.5px;color:var(--tx2);margin:12px 0 5px;letter-s
 </div>
 <div class="fabwrap">
   <button class="fabkit" id="btnNewKit" title="Собрать комплект">Собрать комплект</button>
-  <button class="fabgive" id="btnGive" title="Выдать">Выдать ↗</button>
+  <button class="fabgive" id="btnGive" title="Переместить">Переместить ↗</button>
   <button class="fab" id="fab">+</button>
 </div>
 
@@ -256,7 +268,7 @@ label{display:block;font-size:11.5px;color:var(--tx2);margin:12px 0 5px;letter-s
 
 <div class="modal" id="mGive"><div class="sheet">
   <div class="grab"></div>
-  <h2 style="font-size:18px;margin-bottom:4px">Выдать</h2>
+  <h2 style="font-size:18px;margin-bottom:4px">Переместить</h2>
   <label>Найти по названию</label>
   <input id="giveSearch" placeholder="Начните писать…" autocomplete="off">
   <div class="dd" id="giveDD" style="display:none"></div>
@@ -266,39 +278,44 @@ label{display:block;font-size:11.5px;color:var(--tx2);margin:12px 0 5px;letter-s
   <select id="gSub"></select>
   <div class="dd" id="gList" style="margin-top:10px"></div>
   <div id="givePanel" style="display:none">
-    <div class="sec2">ВЫДАЁТЕ</div>
-    <div class="rowi" style="background:var(--card);border:1px solid var(--line);border-radius:10px;display:flex;justify-content:space-between;gap:10px;padding:11px 13px">
-      <span id="giveName" style="font-weight:600"></span>
-      <span id="giveAvail" style="color:var(--tx2);font-size:12.5px;white-space:nowrap"></span>
-    </div>
-    <label>Сколько выдать</label>
+    <label>Сколько переместить · <span id="giveAvail"></span></label>
     <div class="cntctl">
       <button id="giveMinus" type="button">−</button>
       <span class="n" id="giveQty">1</span>
       <button id="givePlus" type="button">+</button>
     </div>
-    <div class="row2">
-      <div><label>Когда</label><input type="date" id="giveDate"></div>
-      <div><label>Вернуть до</label><input type="date" id="giveReturn"></div>
-    </div>
-    <label>Комментарий <span style="color:#ffb4b4">*</span></label>
-    <input id="giveNote" placeholder="Например: Ане, на спелео-выходные">
   </div>
-  <button class="btn" id="btnGiveDo">Выдать</button>
+  <button class="btn" id="btnGiveDo">Переместить</button>
   <button class="btn ghost" id="btnGiveCancel">Отмена</button>
 </div></div>
 
 <div class="modal" id="mPlace"><div class="sheet">
   <div class="grab"></div>
-  <h2 id="plTitle" style="font-size:17px;margin-bottom:8px">Выберите место</h2>
-  <select id="plSelect"></select>
-  <div class="row2" style="margin-top:10px">
-    <button class="btn" id="btnPlOk" style="margin-top:8px">Выбрать</button>
-    <button class="btn ghost" id="btnPlCancel" style="margin-top:8px">Отмена</button>
+  <h2 id="plTitle" style="font-size:17px;margin-bottom:8px">Переместить</h2>
+  <div id="plCountRow" style="display:none">
+    <label>Сколько переместить</label>
+    <div class="cntctl">
+      <button id="plCntMinus" type="button">−</button>
+      <span class="n" id="plCnt">1</span>
+      <button id="plCntPlus" type="button">+</button>
+    </div>
   </div>
+  <div class="dd" id="moveList" style="margin-top:8px"></div>
+  <div id="moveNoteRow" style="display:none">
+    <label>Комментарий <span style="color:#ffb4b4">*</span></label>
+    <input id="moveNote" placeholder="Например, кому выдано">
+    <button class="btn" id="btnMoveGive" style="margin-top:10px">Выдать</button>
+  </div>
+  <button class="btn ghost" id="btnPlCancel" style="margin-top:12px">Отмена</button>
 </div></div>
 
-<div class="modal" id="mPickItem"><div class="sheet">
+<div class="modal" id="mGone"><div class="sheet">
+  <div class="grab"></div>
+  <h2 style="font-size:17px;margin-bottom:8px">Находятся не дома</h2>
+  <div id="goneList"></div>
+</div></div>
+
+<div class="modal full" id="mPickItem"><div class="sheet">
   <div class="grab"></div>
   <h2 style="font-size:17px;margin-bottom:4px">Добавить единицу в комплект</h2>
   <input id="pickSearch" placeholder="Поиск…" autocomplete="off" style="margin-top:10px">

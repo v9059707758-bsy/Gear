@@ -1,7 +1,7 @@
 'use strict';
 const $=s=>document.querySelector(s);
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
-const APP_VER='v16';
+const APP_VER='v17';
 let db;
 function openDB(){
   return new Promise((res,rej)=>{
@@ -179,6 +179,15 @@ async function load(){
     else k.placeId=null;
   }
   for(const i of it){for(const k of kits){if(k.itemIds&&k.itemIds.includes(i.id))i.kitId=k.id}}
+  for(const i of it){
+    if(i.kitId){
+      const k=kitById(i.kitId);
+      if(k){
+        if(!k.itemIds)k.itemIds=[];
+        if(!k.itemIds.includes(i.id)){k.itemIds.push(i.id);mig=true}
+      }else{i.kitId=null;mig=true}
+    }
+  }
   if(repairTree(it))mig=true;
   items=it.sort((a,b)=>(b.updated||0)-(a.updated||0));
   if(cur.si>=tree.length)cur={si:0,ci:null,ui:null};
@@ -203,6 +212,19 @@ function today(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth
 function fmtDate(d){try{return new Date(d).toLocaleDateString('ru-RU',{day:'numeric',month:'short',year:'numeric'})}catch(e){return d||''}}
 function fmtShort(ts){try{return new Date(ts).toLocaleDateString('ru-RU',{day:'2-digit',month:'2-digit'})}catch(e){return''}}
 function pluralCards(n){const a=n%10,b=n%100;return n+' карточ'+(b>=11&&b<=14?'ек':(a===1?'ка':(a>=2&&a<=4?'ки':'ек')))}
+(function(){
+  const KEY='gearErrLog';
+  function pushErr(kind,msg){
+    try{
+      const arr=JSON.parse(localStorage.getItem(KEY)||'[]');
+      arr.unshift({t:Date.now(),k:kind,m:String(msg||'').slice(0,220)});
+      localStorage.setItem(KEY,JSON.stringify(arr.slice(0,8)));
+    }catch(e){}
+  }
+  window.addEventListener('error',e=>pushErr('js',(e&&e.message||'?')+(e&&e.lineno?' @'+e.lineno:'')));
+  window.addEventListener('unhandledrejection',e=>{let m='';try{m=(e&&e.reason&&(e.reason.message||e.reason))||'?'}catch(x){}pushErr('async',m)});
+  window.__pushGearErr=pushErr;
+})();
 function daysBetween(d){const diff=Math.floor((Date.now()-new Date(d).getTime())/864e5);return Math.max(0,diff)}
 function placeById(id){return places.find(p=>p.id===id)||null}
 function placeName(id){const p=placeById(id);return p?p.name:''}
@@ -469,7 +491,13 @@ function renderPhotos(){
 function loadToEditor(file){
   const rd=new FileReader();
   rd.onload=()=>openPhotoEditor(rd.result);
-  rd.readAsDataURL(file);
+  rd.onerror=()=>{
+    const msg=(rd.error&&rd.error.message)||'ошибка чтения файла';
+    toast('Не удалось прочитать фото: '+msg);
+    if(window.__pushGearErr)window.__pushGearErr('file','FileReader: '+msg);
+  };
+  try{rd.readAsDataURL(file)}
+  catch(e){toast('Не удалось открыть фото: '+e.message);if(window.__pushGearErr)window.__pushGearErr('file',e.message)}
 }
 async function addPhotos(files){
   let started=false;
@@ -509,17 +537,18 @@ async function saveItem(){
     if((old.kitId||'')!==(it.kitId||''))addHist(it,it.kitId?('В комплекте «'+(kitById(it.kitId)||{name:''}).name+'»'):'Убрано из комплекта');
     if(old.cat!==cat||old.sub!==sub)addHist(it,'Перемещено: '+cat+(sub?' / '+sub:''));
   }
+  let kitDirty=false;
   if(it.kitId){
     const k=kitById(it.kitId);
     if(k){
       if(!k.itemIds)k.itemIds=[];
-      if(!k.itemIds.includes(it.id)){k.itemIds.push(it.id);addHist(it,'В комплекте «'+k.name+'»')}
+      if(!k.itemIds.includes(it.id)){k.itemIds.push(it.id);kitDirty=true;addHist(it,'В комплекте «'+k.name+'»')}
       if(k.placeId){it.placeId=k.placeId;addHist(it,'Место: '+(placeName(k.placeId)||'')+' (с комплектом)')}
     }
   }
   if(old&&old.kitId&&old.kitId!==it.kitId){
     const ko=kitById(old.kitId);
-    if(ko){ko.itemIds=(ko.itemIds||[]).filter(x=>x!==it.id);addHist(ko,'Убрано: '+name);await saveKits()}
+    if(ko){ko.itemIds=(ko.itemIds||[]).filter(x=>x!==it.id);kitDirty=true;addHist(ko,'Убрано: '+name)}
   }
   try{await dbPut('items',it)}
   catch(e){
@@ -533,12 +562,14 @@ async function saveItem(){
       await dbPut('items',it);ok=true;
     }catch(e2){}
     if(!ok){toast('Не удалось сохранить: не хватает места в хранилище. Сделайте экспорт (бэкап) и освободите память телефона.');return}
+    if(kitDirty)await saveKits();
     closeModal('mEdit');
     await load();
     if(viewId===it.id)renderView(it.id);
     toast('Хранилище было на исходе — фото этой карточки сжато. Совет: сделайте экспорт (бэкап).');
     return;
   }
+  if(kitDirty)await saveKits();
   closeModal('mEdit');
   await load();
   if(viewId===it.id)renderView(it.id);
@@ -617,36 +648,41 @@ function resetCrop(){
 }
 function hideHint(){$('#cropwrap').classList.remove('hint')}
 function applyCrop(){
-  const rc=rotatedCanvas();
-  const k=rc.width/pView.width;
-  const sx=Math.round(pCrop.x*k),sy=Math.round(pCrop.y*k);
-  const sw=Math.max(1,Math.round(pCrop.w*k)),sh=Math.max(1,Math.round(pCrop.h*k));
-  if(sw>=rc.width&&sh>=rc.height&&pRot===0){closeModal('mPhoto');return}
-  const out=document.createElement('canvas');
-  out.width=sw;out.height=sh;
-  const ctx=out.getContext('2d');
-  ctx.translate(-sx,-sy);
-  ctx.drawImage(rc,0,0);
-  ctx.setTransform(1,0,0,1,0,0);
-  let data=out;
-  if(sw>1024||sh>1024){
-    const kk=1024/Math.max(sw,sh);
-    const w2=Math.round(sw*kk),h2=Math.round(sh*kk);
-    const c2=document.createElement('canvas');
-    c2.width=w2;c2.height=h2;
-    c2.getContext('2d').drawImage(out,0,0,w2,h2);
-    data=c2;
+  try{
+    const rc=rotatedCanvas();
+    const k=rc.width/pView.width;
+    const sx=Math.round(pCrop.x*k),sy=Math.round(pCrop.y*k);
+    const sw=Math.max(1,Math.round(pCrop.w*k)),sh=Math.max(1,Math.round(pCrop.h*k));
+    if(sw>=rc.width&&sh>=rc.height&&pRot===0){closeModal('mPhoto');return}
+    const out=document.createElement('canvas');
+    out.width=sw;out.height=sh;
+    const ctx=out.getContext('2d');
+    ctx.translate(-sx,-sy);
+    ctx.drawImage(rc,0,0);
+    ctx.setTransform(1,0,0,1,0,0);
+    let data=out;
+    if(sw>1024||sh>1024){
+      const kk=1024/Math.max(sw,sh);
+      const w2=Math.round(sw*kk),h2=Math.round(sh*kk);
+      const c2=document.createElement('canvas');
+      c2.width=w2;c2.height=h2;
+      c2.getContext('2d').drawImage(out,0,0,w2,h2);
+      data=c2;
+    }
+    if(editPhotos.length<4){
+      let url=data.toDataURL('image/jpeg',0.72);
+      if(url.length>600000)url=data.toDataURL('image/jpeg',0.55);
+      if(url.length>900000)url=data.toDataURL('image/jpeg',0.4);
+      editPhotos.push(url);
+    }
+    renderPhotos();
+    closeModal('mPhoto');
+    processQueue();
+    toast('Фото добавлено');
+  }catch(e){
+    toast('Не удалось обработать фото: '+e.message);
+    if(window.__pushGearErr)window.__pushGearErr('crop',e.message);
   }
-  if(editPhotos.length<4){
-    let url=data.toDataURL('image/jpeg',0.72);
-    if(url.length>600000)url=data.toDataURL('image/jpeg',0.55);
-    if(url.length>900000)url=data.toDataURL('image/jpeg',0.4);
-    editPhotos.push(url);
-  }
-  renderPhotos();
-  closeModal('mPhoto');
-  processQueue();
-  toast('Фото добавлено');
 }
 (function(){
   let drag=null;
@@ -1252,13 +1288,49 @@ async function delPlace(pid){
   if(!p)return;
   if(p.locked){toast('Это служебное место — его удалять нельзя');return}
   const home=placeById('pl_home')||places.find(x=>!x.locked&&x.id!==p.id);
-  if(!confirm('Удалить место «'+p.name+'»? Вещи с этим местом перейдут в «'+(home?home.name:'— не указано —')+'».'))return;
+  const homeName=(home&&home.id!==p.id)?home.name:'Дома';
+  const unitRows=items.filter(i=>i.placeId===p.id);
+  const units=unitRows.reduce((s,i)=>s+(i.qty||1),0);
+  const kitsN=kits.filter(k=>k.placeId===p.id).length;
+  let msg;
+  if(units||kitsN){
+    msg='В месте «'+p.name+'» находятся '+units+' ед. ('+unitRows.length+' карточек)'+(kitsN?' и комплектов: '+kitsN:'')+'\n\nТочно удалить место? Всё перейдёт в «'+homeName+'».';
+  }else{
+    msg='В этом месте пусто.\n\nУдалить «'+p.name+'»?';
+  }
+  if(!confirm(msg))return;
   const hid=(home&&home.id!==p.id)?home.id:null;
   places=places.filter(x=>x.id!==p.id);
-  for(const i of items){if(i.placeId===p.id){i.placeId=hid;await dbPut('items',i)}}
+  for(const i of unitRows){i.placeId=hid;await dbPut('items',i)}
   kits.forEach(k=>{if(k.placeId===p.id)k.placeId=hid});
   await savePlaces();await saveKits();
   renderSettings();render();
+  toast(units||kitsN?('Место удалено — '+units+' ед. переехали в «'+homeName+'»'):'Место удалено');
+}
+async function renderDiag(){
+  let s='';
+  try{
+    s+='Версия: '+APP_VER+'\n';
+    if(navigator.storage&&navigator.storage.estimate){
+      const q=await navigator.storage.estimate();
+      s+='Хранилище занято: '+((q.usage||0)/1048576).toFixed(2)+' МБ из '+((q.quota||0)/1048576).toFixed(0)+' МБ\n';
+    }else s+='navigator.storage: недоступен\n';
+  }catch(e){s+='Ошибка опроса хранилища: '+e.message+'\n'}
+  let photoN=0,bytes=0;
+  items.forEach(i=>{(i.photos||[]).forEach(p=>{photoN++;bytes+=(p||'').length})});
+  let ku=0;kits.forEach(k=>{ku+=(k.itemIds||[]).length});
+  s+='Карточек: '+items.length+', фото: '+photoN+' (вес: '+(bytes/1048576).toFixed(2)+' МБ)\n';
+  s+='Комплектов: '+kits.length+', единиц в составе: '+ku+'\n';
+  s+='Мест: '+places.length+' (служебных: '+places.filter(p=>p.locked).length+')\n';
+  s+='Разделов: '+tree.length+'\n';
+  try{
+    const errs=JSON.parse(localStorage.getItem('gearErrLog')||'[]');
+    if(errs.length){
+      s+='\nПоследние ошибки:\n';
+      errs.forEach(e=>{s+='['+new Date(e.t).toLocaleString('ru-RU')+'] '+e.k+': '+e.m+'\n'});
+    }else s+='\nЗаписанных ошибок нет\n';
+  }catch(e){s+='\nЖурнал ошибок не читается\n'}
+  const el=$('#diagText');if(el)el.textContent=s;
 }
 /* ---------- Окно «Переместить»: места или выдача с комментарием ---------- */
 let plResolve=null,plCtx={},plCountN=1;
@@ -1665,6 +1737,12 @@ $('#btnPickSave').onclick=()=>closeModal('mPickItem');
 $('#btnPickClose').onclick=()=>closeModal('mPickItem');
 $('#btnGlog').onclick=openGLog;
 $('#btnGlogClose').onclick=()=>closeModal('mGLog');
+$('#btnDiag').onclick=()=>{openModal('mDiag');renderDiag()};
+$('#btnDiagCopy').onclick=async()=>{
+  try{await navigator.clipboard.writeText($('#diagText').textContent);toast('Скопировано')}
+  catch(e){toast('Выделите текст в окне и скопируйте вручную')}
+};
+$('#btnDiagClose').onclick=()=>closeModal('mDiag');
 $('#glogList').addEventListener('click',e=>{
   const d=e.target.closest('.ddi');
   if(!d||!d.dataset.gi)return;

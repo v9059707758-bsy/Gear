@@ -1,7 +1,7 @@
 'use strict';
 const $=s=>document.querySelector(s);
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
-const APP_VER='v15';
+const APP_VER='v16';
 let db;
 function openDB(){
   return new Promise((res,rej)=>{
@@ -183,7 +183,9 @@ async function load(){
   items=it.sort((a,b)=>(b.updated||0)-(a.updated||0));
   if(cur.si>=tree.length)cur={si:0,ci:null,ui:null};
   if(mig){await saveTree();await savePlaces();await saveKits();
-    await Promise.all(items.map(i=>dbPut('items',i)))}
+    const rs=await Promise.allSettled(items.map(i=>dbPut('items',i)));
+    const fail=rs.filter(r=>r.status==='rejected').length;
+    if(fail)toast('Не удалось сохранить '+fail+' шт. — в хранилище телефона мало места. Сделайте экспорт (бэкап).')}
   if(mv)await dbPut('meta',{k:'view',view:viewMode});
   $('#appVer').textContent=APP_VER;
   applyViewMode();
@@ -200,6 +202,7 @@ function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show'
 function today(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
 function fmtDate(d){try{return new Date(d).toLocaleDateString('ru-RU',{day:'numeric',month:'short',year:'numeric'})}catch(e){return d||''}}
 function fmtShort(ts){try{return new Date(ts).toLocaleDateString('ru-RU',{day:'2-digit',month:'2-digit'})}catch(e){return''}}
+function pluralCards(n){const a=n%10,b=n%100;return n+' карточ'+(b>=11&&b<=14?'ек':(a===1?'ка':(a>=2&&a<=4?'ки':'ек')))}
 function daysBetween(d){const diff=Math.floor((Date.now()-new Date(d).getTime())/864e5);return Math.max(0,diff)}
 function placeById(id){return places.find(p=>p.id===id)||null}
 function placeName(id){const p=placeById(id);return p?p.name:''}
@@ -320,7 +323,7 @@ function renderContent(){
     $('#empty').innerHTML='Комплектов пока нет.<br>Нажмите «Собрать комплект» внизу, чтобы собрать первый.';
   }else{
     const units=list.reduce((s,i)=>s+(+i.qty||1),0);
-    $('#curCnt').textContent=list.length?(units+' ед. · '+list.length+' карт.'):'';
+    $('#curCnt').textContent=list.length?(units+' ед. · '+pluralCards(list.length)):'';
     $('#grid').innerHTML=list.map(cardHTML).join('');
     $('#empty').style.display=list.length?'none':'block';
     $('#empty').innerHTML='Здесь пока пусто.<br>Нажмите «+», чтобы добавить первую единицу снаряжения.';
@@ -518,11 +521,44 @@ async function saveItem(){
     const ko=kitById(old.kitId);
     if(ko){ko.itemIds=(ko.itemIds||[]).filter(x=>x!==it.id);addHist(ko,'Убрано: '+name);await saveKits()}
   }
-  await dbPut('items',it);
+  try{await dbPut('items',it)}
+  catch(e){
+    console.error('save failed',e);
+    let ok=false;
+    try{
+      for(let j=0;j<it.photos.length;j++){
+        const sm=await shrinkDataURL(it.photos[j],512,0.55);
+        if(sm&&sm.length<it.photos[j].length)it.photos[j]=sm;
+      }
+      await dbPut('items',it);ok=true;
+    }catch(e2){}
+    if(!ok){toast('Не удалось сохранить: не хватает места в хранилище. Сделайте экспорт (бэкап) и освободите память телефона.');return}
+    closeModal('mEdit');
+    await load();
+    if(viewId===it.id)renderView(it.id);
+    toast('Хранилище было на исходе — фото этой карточки сжато. Совет: сделайте экспорт (бэкап).');
+    return;
+  }
   closeModal('mEdit');
   await load();
   if(viewId===it.id)renderView(it.id);
   toast('Сохранено');
+}
+function shrinkDataURL(src,maxSide,quality){
+  return new Promise(res=>{
+    const img=new Image();
+    img.onload=()=>{
+      try{
+        const k=Math.min(1,maxSide/Math.max(img.width,img.height));
+        const c=document.createElement('canvas');
+        c.width=Math.max(1,Math.round(img.width*k));c.height=Math.max(1,Math.round(img.height*k));
+        c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+        res(c.toDataURL('image/jpeg',quality));
+      }catch(e){res(null)}
+    };
+    img.onerror=()=>res(null);
+    img.src=src;
+  });
 }
 
 /* ---------- Редактор фото: поворот и кадрирование ---------- */
@@ -601,7 +637,12 @@ function applyCrop(){
     c2.getContext('2d').drawImage(out,0,0,w2,h2);
     data=c2;
   }
-  if(editPhotos.length<4)editPhotos.push(data.toDataURL('image/jpeg',0.72));
+  if(editPhotos.length<4){
+    let url=data.toDataURL('image/jpeg',0.72);
+    if(url.length>600000)url=data.toDataURL('image/jpeg',0.55);
+    if(url.length>900000)url=data.toDataURL('image/jpeg',0.4);
+    editPhotos.push(url);
+  }
   renderPhotos();
   closeModal('mPhoto');
   processQueue();
@@ -679,7 +720,7 @@ function renderView(id){
     '<div style="height:8px"></div>'+
     (i.qty>1?'<div class="vline"><span class="k">Количество</span><span class="v">'+i.qty+' шт'+(lends.reduce((s,l)=>s+(+l.qty||1),0)>0?' (на руках: '+lends.reduce((s,l)=>s+(+l.qty||1),0)+')':'')+'</span></div>':'')+
     (placeName(i.placeId)?'<div class="vline"><span class="k">Место</span><span class="v">'+esc(placeName(i.placeId))+'</span></div>':'')+
-    (kit?'<div class="vline"><span class="k">В комплекте</span><span class="v">«'+esc(kit.name)+'»</span></div>':'');
+    (kit?'<div class="vline"><span class="k">В комплекте</span><span class="v kitlink" data-kitlink="'+kit.id+'" title="Открыть комплект">«'+esc(kit.name)+'» →</span></div>':'');
   lends.forEach(l=>{
     h+='<div class="vline"><span class="k">Выдано'+(l.qty>1?' ×'+l.qty:'')+'</span>'+
       '<span class="lendside"><span class="v">'+(l.date?fmtDate(l.date):'')+(l.note?' · '+esc(l.note):'')+'</span>'+
@@ -1041,7 +1082,20 @@ async function saveKitNew(){
 
 /* ---------- Настройки ---------- */
 function openSettings(){renderSettings();openModal('mSettings')}
-function renderSettings(){renderPlaceList();renderKitList();renderCatTree()}
+function renderSettings(){renderPlaceList();renderKitList();renderCatTree();renderStorageRow()}
+let settingsFold=new Set();
+function renderStorageRow(){
+  const el=document.getElementById('storageRow');
+  if(!el)return;
+  if(!navigator.storage||!navigator.storage.estimate){el.textContent='Хранилище: информация недоступна';return}
+  navigator.storage.estimate().then(q=>{
+    const used=q.usage?q.usage/1048576:0;
+    const tot=q.quota?q.quota/1048576:0;
+    let txt='Хранилище занято: '+used.toFixed(1)+' МБ'+(tot?' из '+Math.round(tot)+' МБ':'');
+    if(tot&&used/tot>0.85)txt+=' — места мало, сделайте экспорт (бэкап)';
+    el.textContent=txt;
+  }).catch(()=>{el.textContent='Хранилище: информация недоступна'});
+}
 function openGLog(){
   $('#glogList').innerHTML=glog.slice(0,200).map(e=>{
     const it=e.name?items.find(x=>(x.name||'')===e.name):null;
@@ -1066,15 +1120,21 @@ function renderCatTree(){
   let h='';
   tree.forEach((s,si)=>{
     h+='<div class="rowi"><span class="grow" style="font-weight:700">'+esc(s.name)+'</span>'+
+      '<button class="mini" data-t="s:'+si+'" data-act="addcat" title="Добавить категорию в этот раздел">＋</button>'+
       '<button class="mini" data-t="s:'+si+'" data-act="edit">✎</button>'+
       (tree.length>1?'<button class="mini" data-t="s:'+si+'" data-act="del">✕</button>':'')+'</div>';
     sortedCats(s.children||[]).forEach(({c,ci})=>{
+      const key=si+':'+ci;
+      const folded=settingsFold.has(key);
+      const subs=(c.children||[]);
       const cls=c.kit?'kitrow l1':'l1';
-      h+='<div class="rowi"><span class="grow '+cls+'">'+esc(c.name)+'</span>'+
+      const arr=subs.length?'<span style="color:var(--tx2);font-size:10px;flex:0 0 auto">'+(folded?'▸':'▾')+'</span>':'';
+      const cnt=subs.length?' <span style="color:var(--tx2);font-size:11px">('+subs.length+')</span>':'';
+      h+='<div class="rowi"><span class="grow '+cls+'"'+(subs.length?' data-fold="'+key+'"':'')+'>'+esc(c.name)+cnt+'</span>'+arr+
         '<button class="mini" data-t="c:'+si+':'+ci+'" data-act="addsub">＋</button>'+
         '<button class="mini" data-t="c:'+si+':'+ci+'" data-act="edit">✎</button>'+
         '<button class="mini" data-t="c:'+si+':'+ci+'" data-act="del">✕</button></div>';
-      (c.children||[]).forEach((u,ui)=>{
+      if(!folded)(c.children||[]).forEach((u,ui)=>{
         h+='<div class="rowi"><span class="grow l2">'+esc(u.name)+'</span>'+
           '<button class="mini" data-t="u:'+si+':'+ci+':'+ui+'" data-act="edit">✎</button>'+
           '<button class="mini" data-t="u:'+si+':'+ci+':'+ui+'" data-act="del">✕</button></div>';
@@ -1099,7 +1159,18 @@ async function renameNode(node,kind,si,ci,ui){
   renderSettings();render();
 }
 async function deleteNode(kind,si,ci,ui){
-  if(kind==='s'){toast('Раздел нельзя удалить, пока он единственный');return}
+  if(kind==='s'){
+    if(tree.length<=1){toast('Раздел нельзя удалить, пока он единственный');return}
+    if(!confirm('Удалить раздел «'+tree[si].name+'»? Его категории будут перенесены в раздел «'+tree[0].name+'», вещи сохранятся.'))return;
+    for(const i of items){if(i.sec===tree[si].name){i.sec=tree[0].name;i.updated=Date.now();await dbPut('items',i)}}
+    tree.splice(si,1);
+    await saveTree();
+    openCats.clear();
+    if(cur.si>=tree.length)cur={si:0,ci:null,ui:null};
+    renderSettings();render();
+    toast('Раздел удалён');
+    return;
+  }
   const fallbackName='Прочее';
   if(kind==='c'){
     const cat=tree[si].children[ci];
@@ -1134,6 +1205,14 @@ async function addCat(){
   const n=(prompt('Название категории в разделе «'+tree[si].name+'»:')||'').trim();
   if(!n)return;
   tree[si].children.push({name:n});
+  await saveTree();
+  renderSettings();render();
+  toast('Добавлено');
+}
+async function addCatTo(si){
+  const n=(prompt('Название категории в разделе «'+tree[si].name+'»:')||'').trim();
+  if(!n)return;
+  tree[si].children.push({name:n,children:[]});
   await saveTree();
   renderSettings();render();
   toast('Добавлено');
@@ -1394,9 +1473,15 @@ $('#kitList').addEventListener('click',e=>{
   if(b.dataset.act==='del')delKit(b.dataset.kk);
 });
 $('#catTree').addEventListener('click',e=>{
+  const fold=e.target.closest('[data-fold]');
+  if(fold){const k=fold.dataset.fold;if(settingsFold.has(k))settingsFold.delete(k);else settingsFold.add(k);renderCatTree();return}
   const b=e.target.closest('button');if(!b)return;
   const p=b.dataset.t.split(':');const act=b.dataset.act;
-  if(p[0]==='s'){renameNode(tree[+p[1]],'s')}
+  if(p[0]==='s'){
+    if(act==='addcat')addCatTo(+p[1]);
+    else if(act==='del')deleteNode('s',+p[1]);
+    else renameNode(tree[+p[1]],'s');
+  }
   else if(p[0]==='c'){
     const si=+p[1],ci=+p[2];
     if(act==='addsub')addSub(si,ci);
@@ -1503,6 +1588,8 @@ $('#btnGiveCancel').onclick=()=>closeModal('mGive');
 
 /* ---------- Просмотр: кнопки и строки ---------- */
 $('#viewBody').addEventListener('click',e=>{
+  const klink=e.target.closest('[data-kitlink]');
+  if(klink){viewKitId=klink.dataset.kitlink;viewId=null;vPhotoIx=0;renderKitView();return}
   const hb=e.target.closest('[data-hist]');
   if(hb){
     if(hb.dataset.hist==='kit')viewKitHistOpen=!viewKitHistOpen;else viewHistOpen=!viewHistOpen;

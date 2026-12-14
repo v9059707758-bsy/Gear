@@ -1,7 +1,7 @@
 'use strict';
 const $=s=>document.querySelector(s);
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
-const APP_VER='v17';
+const APP_VER='v18';
 let db;
 function openDB(){
   return new Promise((res,rej)=>{
@@ -653,7 +653,6 @@ function applyCrop(){
     const k=rc.width/pView.width;
     const sx=Math.round(pCrop.x*k),sy=Math.round(pCrop.y*k);
     const sw=Math.max(1,Math.round(pCrop.w*k)),sh=Math.max(1,Math.round(pCrop.h*k));
-    if(sw>=rc.width&&sh>=rc.height&&pRot===0){closeModal('mPhoto');return}
     const out=document.createElement('canvas');
     out.width=sw;out.height=sh;
     const ctx=out.getContext('2d');

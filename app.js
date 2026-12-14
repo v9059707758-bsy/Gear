@@ -1,7 +1,7 @@
 'use strict';
 const $=s=>document.querySelector(s);
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
-const APP_VER='v18';
+const APP_VER='v19';
 let db;
 function openDB(){
   return new Promise((res,rej)=>{
@@ -1778,7 +1778,7 @@ document.addEventListener('click',e=>{
 
 /* ---------- Старт ---------- */
 if('serviceWorker' in navigator&&/^https?:/.test(location.protocol)){
-  addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+  addEventListener('load',()=>navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{}));
 }
 function hideLoading(){const l=document.getElementById('loading');if(l)l.style.display='none'}
 openDB().then(load).then(hideLoading).catch(err=>{

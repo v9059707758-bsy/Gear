@@ -1,7 +1,7 @@
 'use strict';
 const $=s=>document.querySelector(s);
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
-const APP_VER='v19';
+const APP_VER='v20';
 let db;
 function openDB(){
   return new Promise((res,rej)=>{
@@ -290,17 +290,19 @@ function renderSide(){
 }
 
 function emojiFor(i){
+  const n=(i.name||'').toLowerCase();
+  if(/ролик/.test(n))return'⚙️';
   const c=((i.cat||'')+' '+(i.sub||'')).toLowerCase();
-  if(/обвязк/.test(c))return'🧗';
-  if(/зажим|жумар|крол|пантин/.test(c))return'🧷';
-  if(/спуск|десант|решёт|решет|стоппер|катал/.test(c))return'⬇️';
-  if(/ус|строп|оттяжк|локал/.test(c))return'🪢';
-  if(/карабин|трапеция|овал|рапид/.test(c))return'🔗';
+  if(/(^|[^а-яёa-z])ус([^а-яёa-z]|$)|усы|строп|оттяжк|локал/.test(c))return'🎗';
+  if(/обвязк/.test(c))return'👙';
+  if(/зажим|жумар|крол|пантин/.test(c))return'📈';
+  if(/спуск|десант|решёт|решет|стоппер|катал/.test(c))return'📉';
+  if(/карабин|трапеция|овал|рапид/.test(c))return'🧷';
   if(/педал/.test(c))return'🦶';
-  if(/транспорт|косметичк/.test(c))return'🧶';
+  if(/транспорт|косметичк/.test(c))return'🎒';
   if(/каск/.test(c))return'⛑';
-  if(/верёв|верев/.test(c))return'🧵';
-  if(/фонар|аккум|заряд/.test(c))return'🔋';
+  if(/верёвк|верев/.test(c))return'🧶';
+  if(/фонар|аккум|заряд/.test(c))return'🔦';
   return'📦';
 }
 
@@ -320,7 +322,7 @@ function kitCardHTML(k){
   const oc=outCount(k);
   const n=(k.itemIds||[]).length;
   const sub=oc>0?('Выдано: '+(activeLends(k).map(l=>l.note||'без комментария').join(', '))):(n?(placeName(k.placeId)||'Дома'):'пусто');
-  return '<div class="card kitc" data-kit="'+k.id+'"><div class="ph"><span class="emoji">🎒</span>'+
+  return '<div class="card kitc" data-kit="'+k.id+'"><div class="ph"><span class="emoji">🧰</span>'+
     (n?'<span class="cnt">'+n+' ед.</span>':'')+(oc>0?'<span class="kitbadge">🔗</span>':'')+'</div>'+
     '<div class="bd"><div class="nm">'+esc(k.name)+'</div><div class="subname">'+esc(sub)+'</div></div></div>';
 }

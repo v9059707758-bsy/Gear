@@ -1,4 +1,4 @@
-const CACHE='gear-v19';
+const CACHE='gear-v20';
 /* precache только ядро — быстро и надёжно; шрифты и иконки подтянутся по мере запросов */
 const PRECACHE=['./','./index.html','./app.js','./manifest.webmanifest'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(PRECACHE)).then(()=>self.skipWaiting()))});
